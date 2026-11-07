@@ -1,0 +1,115 @@
+#!/bin/sh
+
+# 1. 开启网络封包调度加速与基础网络调优（显式禁用网桥 igmp_snooping 确保开机原生放行 IPv6 NDP 邻居发现与 IPTV 组播）
+uci -q batch <<EOF
+set network.globals.packet_steering='1'
+set network.@device[0].igmp_snooping='0'
+commit network
+EOF
+
+# 1.1 预置 LuCI 默认主题为 Vantage（与小米 AX3000T 保持一致）
+uci -q batch <<EOF
+set luci.main.mediaurlbase='/luci-static/vantage'
+commit luci
+EOF
+
+
+# 2. 预置 msd_lite 高性能 4K/8K 环形大缓存参数 (8MB 环形接收缓存 + 2MB 预加载加速 + 5s 组播接收超时，接管 port 4022)
+if [ -f /etc/config/msd_lite ]; then
+    uci -q batch <<EOF
+set msd_lite.@instance[0].enabled='1'
+del_list msd_lite.@instance[0].address='0.0.0.0:7088'
+del_list msd_lite.@instance[0].address='[::]:7088'
+add_list msd_lite.@instance[0].address='0.0.0.0:4022'
+add_list msd_lite.@instance[0].address='[::]:4022'
+set msd_lite.@instance[0].network='lan'
+set msd_lite.@instance[0].precache_size='2048'
+set msd_lite.@instance[0].ring_buffer_size='8192'
+set msd_lite.@instance[0].multicast_recv_buffer_size='2048'
+set msd_lite.@instance[0].drop_slow_clients='1'
+set msd_lite.@instance[0].threads='4'
+set msd_lite.@instance[0].multicast_recv_timeout='5'
+commit msd_lite
+EOF
+fi
+
+if [ -f /etc/config/udpxy ]; then
+    uci -q set udpxy.@udpxy[0].disabled='1'
+    uci -q commit udpxy
+fi
+
+# 3. 禁用系统自带独立 sing-box 服务自启（由 momo 独占调度管理，彻底杜绝双进程冲突与端口争抢）
+if [ -f /etc/init.d/sing-box ]; then
+    /etc/init.d/sing-box disable 2>/dev/null
+    /etc/init.d/sing-box stop 2>/dev/null
+fi
+rm -f /etc/rc.d/S*sing-box 2>/dev/null
+
+# 4. 预置 momo 纯核心模式、128MiB 健康堆内存上限（适配 ZN504 512MB RAM）、IPTV 组播绝对绕行、定时重启与日志自动清理
+if [ -f /etc/config/momo ]; then
+    uci -q batch <<EOF
+set momo.config.core_only='1'
+set momo.procd.env_go_mem_limit='128MiB'
+set momo.log.scheduled_clear='1'
+set momo.log.scheduled_clear_size_limit='1'
+set momo.log.scheduled_clear_size_limit_unit='MB'
+set momo.log.scheduled_clear_cron='*/5 * * * *'
+set momo.config.scheduled_restart='1'
+set momo.config.scheduled_restart_cron='0 4 * * *'
+add_list momo.proxy.reserved_ip='192.0.0.0/24'
+add_list momo.proxy.reserved_ip='224.0.0.0/4'
+add_list momo.proxy.reserved_ip='239.0.0.0/8'
+commit momo
+EOF
+fi
+mkdir -p /etc/momo/profiles
+
+# 确保热插拔网卡脚本拥有执行权限
+chmod +x /etc/hotplug.d/net/99-multicast 2>/dev/null || true
+chmod +x /etc/hotplug.d/iface/90-ipv6-fix 2>/dev/null || true
+chmod +x /etc/hotplug.d/iface/95-iptv-m3u-ip 2>/dev/null || true
+
+# 首次启动时自动将 /www/iptv.m3u 中的播放地址同步为当前 LAN IP
+LAN_IP=$(uci -q get network.lan.ipaddr)
+if [ -n "$LAN_IP" ] && [ -f /www/iptv.m3u ]; then
+    sed -i "s|http://[0-9.]*:4022/rtp/|http://${LAN_IP}:4022/rtp/|g" /www/iptv.m3u 2>/dev/null
+fi
+
+# 5. 优化开机 rc.local：高通量 IPTV UDP 核心参数、网卡队列深度与有线网口组播直通
+cat << 'RCLOCAL' > /etc/rc.local
+# Put your custom commands here that should be executed once
+# the system init finished. By default this file does nothing.
+
+# 1. 若作为旁路由/网桥且缺失 WAN IPv6 默认路由，则自动回退至上游 fe80::1
+if ! ip -6 route show default 2>/dev/null | grep -q 'default'; then
+    ip -6 route replace default via fe80::1 dev br-lan 2>/dev/null
+fi
+
+# 2. 重新加载高通量网络缓冲与 IPTV UDP 核心参数
+sysctl -p /etc/sysctl.d/99-custom-net-optimization.conf 2>/dev/null
+
+# 3. 提升核心网桥与网口队列深度为 5000，消除突发高码流丢包
+ip link set br-lan txqueuelen 5000 2>/dev/null
+for dev in lan1 lan2 lan3 lan4 eth1 pon0; do
+    ip link set "$dev" txqueuelen 5000 2>/dev/null
+done
+
+# 4. 组播侦听与查询优化，保持网桥组播直通（避免 snooping 拦截 IPv6 NDP 邻居发现与 IPTV 组播）
+echo 0 > /sys/devices/virtual/net/br-lan/bridge/multicast_snooping 2>/dev/null
+for eth_port in /sys/devices/virtual/net/br-lan/brif/lan* /sys/devices/virtual/net/br-lan/brif/eth* /sys/devices/virtual/net/br-lan/brif/pon*; do
+    [ -d "$eth_port" ] && echo 2 > "$eth_port/multicast_router" 2>/dev/null
+done
+
+exit 0
+RCLOCAL
+
+# 6. ZRAM 内存压缩扩容调优 (zstd 高压缩比算法 + 256MB 稀疏压缩交换区，适配 512MB RAM)
+uci set system.@system[0].zram_size_mb='256'
+uci set system.@system[0].zram_comp_algo='zstd'
+uci commit system
+
+# 7. 每日凌晨 04:30 自动执行 ZRAM 内存空洞压缩整理（紧跟 04:00 momo 定时重启之后）
+mkdir -p /etc/crontabs
+(crontab -l 2>/dev/null | grep -v 'compact'; echo "30 4 * * * echo 1 > /sys/block/zram0/compact 2>/dev/null") | crontab -
+
+exit 0
