@@ -21,4 +21,16 @@
    - **Vantage 控制台主题与网络监控看板**（小米 AX3000T 同款，开箱默认启用；同时内置经典 Argon 离线主题作为备选）。
    - ZRAM `zstd` 压缩（256MB 交换区 + 每日凌晨 04:30 自动碎片整理）。
    - `ttyd` 自动免密登录、`nlbwmon` 带宽监控、`ramfree` 内存释放。
+6. **Airoha AN7581 硬件密码协处理器硬件加速 (Inside Secure SafeXcel EIP-93)**
+   - 彻底解决 Airoha AN7581 物理 CPU 缺失 ARMv8 CPU AES 扩展指令集导致的软算性能瓶颈与发热。
+   - 驱动级激活片上基地址 `0x1fb70000` 的 **Inside Secure SafeXcel EIP-93 独立硬件密码协处理器 (`kmod-crypto-hw-eip93`)**。
+   - 内置 `kmod-cryptodev` 向用户空间暴露 `/dev/crypto` 硬件设备。
+   - 深度集成 OpenSSL 硬件加速引擎插件 (`libopenssl-devcrypto`) 与 `/etc/ssl/modules.cnf.d/devcrypto.cnf`，将 AES (ECB/CBC/CTR)、DES/3DES 及 SHA/HMAC 等加解密计算全量卸载至硬件协处理器执行，实现高吞吐、低延迟、超低 CPU 负载。
+7. **CPU 动态按需调频与能耗温控 (`cpufreq`)**
+   - 内置 `kmod-cpufreq-dt` 与 `luci-app-cpufreq`，默认启用 `schedutil` 动态按需调频策略。
+   - 待机与轻载时自动将 4 核 Cortex-A53 降频至 600MHz，高吞吐时阶梯跃升至 1.0GHz / 1.2GHz，彻底解决光猫 75°C+ 持续高温积热。
+8. **硬件流卸载 (PPE Flow Offloading) 与局域网维护增强**
+   - 开启 Firewall4 硬件流卸载（`flow_offloading='1'` 与 `flow_offloading_hw='1'`），打通 Airoha AN7581 专属 PPE 硬件直通加速。
+   - 开箱内置 `xupnpd`（DLNA IPTV 直播推流）、`luci-app-arpbind`（IP/MAC 静态防漂移绑定）、`luci-app-autoreboot`（计划定时健康自愈重启）。
+   - 环境变量注入 `alias iperf3='iperf3 -A 3'`，强制独占 4 核中的 Core 3 测速，彻底避开网卡与系统软中断。
 
