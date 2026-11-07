@@ -16,10 +16,14 @@ on:
     # 每周日凌晨 02:00 (UTC+8 10:00) 自动拉取最新源码与插件编译
     - cron: '0 2 * * 0'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: write
   actions: write
+
 
 env:
   REPO_URL: https://github.com/pbs05/ponwrt
