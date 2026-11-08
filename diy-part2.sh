@@ -4,6 +4,10 @@
 # Target: ZNXT ZN504XG-D (Airoha AN7581)
 #=============================================================
 
+# 0. 移除上游 packages feed 中强依赖 C++23 的 gn/libcronet/naiveproxy 依赖，彻底根除编译报错
+rm -rf feeds/packages/devel/gn feeds/packages/libs/libcronet feeds/packages/net/naiveproxy
+sed -i 's/+sing-box//g' package/luci-app-momo/momo/Makefile 2>/dev/null || true
+
 # 1. 默认管理 IP 与基础系统信息保持上游 192.168.1.1（保留配置 sysupgrade 时会自动继承您的 192.168.1.3）
 # 如需全新刷机也默认固定 192.168.1.3，可取消下方注释：
 # sed -i 's/192.168.1.1/192.168.1.3/g' package/base-files/files/bin/config_generate
