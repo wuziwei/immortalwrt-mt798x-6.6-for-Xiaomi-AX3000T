@@ -2,6 +2,10 @@
 
 基于上游 [`pbs05/ponwrt`](https://github.com/pbs05/ponwrt)（ImmortalWrt Master / Linux `6.18`）与 [`wuziwei/immortalwrt-mt798x-6.6-for-Xiaomi-AX3000T`](https://github.com/wuziwei/immortalwrt-mt798x-6.6-for-Xiaomi-AX3000T) 工程化架构定制的 **兆能 ZN504XG-D (`znxt_zn504xg-d`)** 专属云编译仓库。
 
+> **最新编译固件发布 Release**：[**ZN504 固件下载 (2026.11.08-1612)**](https://github.com/wuziwei/immortalwrt-mt798x-6.6-for-Xiaomi-AX3000T/releases/tag/2026.11.08-1612)
+> - **常规升级固件 (Web / SSH)**：[`ponwrt-airoha-an7581-znxt_zn504xg-d-squashfs-sysupgrade.itb`](https://github.com/wuziwei/immortalwrt-mt798x-6.6-for-Xiaomi-AX3000T/releases/download/2026.11.08-1612/ponwrt-airoha-an7581-znxt_zn504xg-d-squashfs-sysupgrade.itb)
+> - **U-Boot 救砖/底层刷机包**：[`ponwrt-airoha-an7581-znxt_zn504xg-d-initramfs-recovery.itb`](https://github.com/wuziwei/immortalwrt-mt798x-6.6-for-Xiaomi-AX3000T/releases/download/2026.11.08-1612/ponwrt-airoha-an7581-znxt_zn504xg-d-initramfs-recovery.itb)
+
 ## ✨ 核心特性
 
 1. **Airoha AN7581 原生 PON 光猫全栈驱动**
